@@ -1,5 +1,6 @@
 // 璀璨圣诞树 · 扫码上传后端（Cloudflare Worker + KV）
 // 照片按「邀请码」隔离存储；用 KV 的 TTL 24 小时自动过期（免费、无需绑卡）。
+// 二进制照片以 base64 字符串存储（KV 的 value 本质是字符串）。
 
 const MAX_SIZE = 8 * 1024 * 1024;  // 单张最大 8MB
 const TTL_SECONDS = 24 * 60 * 60;  // 24 小时
@@ -29,6 +30,23 @@ function extFor(type) {
   return "jpg";
 }
 
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunk = 0x8000; // 32768，低于 apply 的参数上限
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -42,16 +60,18 @@ export default {
     // 照片文件代理（<img> 直接加载）
     if (request.method === "GET" && path.startsWith("/photo/")) {
       const key = path.slice("/photo/".length);
-      if (!/^photos\/[A-Z2-9-]+\/[A-Za-z0-9._-]+$/.test(key)) {
+      if (!/^photos\/[A-Z2-9]+\/[A-Za-z0-9._-]+$/.test(key)) {
         return json({ error: "bad key" }, 400, CORS);
       }
-      const obj = await env.PHOTOS.get(key);
-      if (obj === null) return new Response("Not Found", { status: 404, headers: CORS });
+      const obj = await env.PHOTOS.getWithMetadata(key);
+      if (obj === null || obj.value === null) {
+        return new Response("Not Found", { status: 404, headers: CORS });
+      }
       const headers = { ...CORS, "Cache-Control": "public, max-age=3600" };
       if (obj.metadata && obj.metadata.contentType) {
         headers["Content-Type"] = obj.metadata.contentType;
       }
-      return new Response(obj.value, { headers });
+      return new Response(base64ToBytes(obj.value), { headers });
     }
 
     if (!validCode(code)) {
@@ -69,7 +89,8 @@ export default {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const key = `photos/${code}/${id}.${extFor(file.type)}`;
       const buf = await file.arrayBuffer();
-      await env.PHOTOS.put(key, buf, {
+      const b64 = arrayBufferToBase64(buf);
+      await env.PHOTOS.put(key, b64, {
         metadata: { code, contentType: file.type, uploadedAt: String(Date.now()) },
         expirationTtl: TTL_SECONDS,
       });
