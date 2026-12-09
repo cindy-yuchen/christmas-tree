@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>上传照片 · 璀璨圣诞树</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: #070b18; color: #ffd98a;
+      font-family: 'Noto Serif SC', 'PingFang SC', sans-serif;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .card { width: 100%; max-width: 420px; }
+    h1 { font-size: 22px; text-align: center; margin: 0 0 6px; }
+    .code { text-align: center; font-size: 14px; margin: 0 0 20px; color: rgba(255,217,138,.7); }
+    .code b { font-size: 26px; letter-spacing: .25em; color: #fff; }
+    #drop {
+      border: 2px dashed rgba(255,217,138,.4); border-radius: 16px;
+      padding: 44px 20px; text-align: center; cursor: pointer; line-height: 1.9;
+      transition: all .15s;
+    }
+    #drop small { color: rgba(255,217,138,.55); }
+    #drop.drag { border-color: #ffd98a; background: rgba(255,217,138,.06); }
+    #file { display: none; }
+    .previews { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; min-height: 0; }
+    .previews img { width: 74px; height: 74px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(255,217,138,.3); }
+    #btn {
+      width: 100%; padding: 14px; border-radius: 999px; border: none;
+      background: #ffd98a; color: #070b18; font-size: 16px; font-weight: 700;
+      cursor: pointer; font-family: inherit;
+    }
+    #btn:disabled { opacity: .4; cursor: not-allowed; }
+    #msg { text-align: center; margin-top: 14px; font-size: 14px; min-height: 20px; line-height: 1.6; }
+    #msg.ok { color: #7ee0a3; }
+    #msg.err { color: #ff5964; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>📷 上传照片到圣诞树</h1>
+    <div class="code">邀请码 <b id="code">----</b></div>
+    <div id="drop">点击选择照片<br><small>可多选 · 支持 JPG / PNG / WebP</small></div>
+    <input type="file" id="file" accept="image/*" multiple />
+    <div class="previews" id="previews"></div>
+    <button id="btn" disabled>上传</button>
+    <div id="msg"></div>
+  </div>
+
+  <script>
+    // 👇 部署后端后，把这里改成你的 Cloudflare Worker 地址
+    var API_BASE = "https://christmas-tree-api.__SUB_DOMAIN__.workers.dev";
+    var code = (new URLSearchParams(location.search).get("code") || "").toUpperCase();
+    document.getElementById("code").textContent = code || "（链接无效）";
+
+    var files = [];
+    var drop = document.getElementById("drop");
+    var input = document.getElementById("file");
+    var btn = document.getElementById("btn");
+    var msg = document.getElementById("msg");
+    var previews = document.getElementById("previews");
+
+    function update() {
+      previews.innerHTML = "";
+      files.forEach(function (f) {
+        var img = document.createElement("img");
+        img.src = URL.createObjectURL(f);
+        previews.appendChild(img);
+      });
+      btn.disabled = files.length === 0 || !code;
+      btn.textContent = files.length ? ("上传 " + files.length + " 张照片") : "上传";
+    }
+
+    drop.addEventListener("click", function () { input.click(); });
+    drop.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("drag"); });
+    drop.addEventListener("dragleave", function () { drop.classList.remove("drag"); });
+    drop.addEventListener("drop", function (e) {
+      e.preventDefault(); drop.classList.remove("drag");
+      var fs = Array.prototype.slice.call(e.dataTransfer.files).filter(function (f) { return f.type.indexOf("image/") === 0; });
+      if (fs.length) { files = files.concat(fs); update(); }
+    });
+    input.addEventListener("change", function () {
+      files = Array.prototype.slice.call(input.files).filter(function (f) { return f.type.indexOf("image/") === 0; });
+      update();
+    });
+
+    btn.addEventListener("click", async function () {
+      if (!code || files.length === 0) return;
+      btn.disabled = true;
+      msg.className = ""; msg.textContent = "上传中…";
+      var ok = 0, fail = 0;
+      for (var i = 0; i < files.length; i++) {
+        var fd = new FormData();
+        fd.append("file", files[i]);
+        try {
+          var r = await fetch(API_BASE + "/upload?code=" + encodeURIComponent(code), { method: "POST", body: fd });
+          if (r.ok) { ok++; } else { fail++; }
+        } catch (e) { fail++; }
+      }
+      if (fail === 0) {
+        msg.className = "ok";
+        msg.textContent = "✅ 上传成功 " + ok + " 张\n回到圣诞树页面，几秒后就能看到";
+      } else {
+        msg.className = "err";
+        msg.textContent = "成功 " + ok + " 张，失败 " + fail + " 张";
+      }
+      btn.disabled = false;
+    });
+  </script>
+</body>
+</html>

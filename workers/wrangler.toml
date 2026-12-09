@@ -1,0 +1,10 @@
+name = "christmas-tree-api"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "christmas-tree-photos"
+
+[triggers]
+crons = ["0 0 * * *"]
