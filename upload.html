@@ -84,15 +84,38 @@
       update();
     });
 
+    // 前端压缩：大图压到最长边 1280、JPEG 0.85，避免手机原图（数 MB）上传慢/超时
+    function compressImage(file) {
+      if (file.size < 500 * 1024) return Promise.resolve(file); // 小图直接用
+      return new Promise(function (resolve) {
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          URL.revokeObjectURL(url);
+          var maxSide = 1280;
+          var w = img.naturalWidth, h = img.naturalHeight;
+          if (w >= h && w > maxSide) { h = Math.round(h * maxSide / w); w = maxSide; }
+          else if (h > w && h > maxSide) { w = Math.round(w * maxSide / h); h = maxSide; }
+          var canvas = document.createElement("canvas");
+          canvas.width = w; canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          canvas.toBlob(function (blob) { resolve(blob || file); }, "image/jpeg", 0.85);
+        };
+        img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+        img.src = url;
+      });
+    }
+
     btn.addEventListener("click", async function () {
       if (!code || files.length === 0) return;
       btn.disabled = true;
-      msg.className = ""; msg.textContent = "上传中…";
+      msg.className = ""; msg.textContent = "压缩并上传中…";
       var ok = 0, fail = 0;
       for (var i = 0; i < files.length; i++) {
-        var fd = new FormData();
-        fd.append("file", files[i]);
         try {
+          var blob = await compressImage(files[i]);
+          var fd = new FormData();
+          fd.append("file", blob, files[i].name);
           var r = await fetch(API_BASE + "/upload?code=" + encodeURIComponent(code), { method: "POST", body: fd });
           if (r.ok) { ok++; } else { fail++; }
         } catch (e) { fail++; }
