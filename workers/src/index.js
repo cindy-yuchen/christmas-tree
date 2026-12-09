@@ -1,8 +1,8 @@
-// 璀璨圣诞树 · 扫码上传后端（Cloudflare Worker + R2）
-// 照片按「邀请码」隔离存储；24 小时后逻辑过期，并每日物理清理。
+// 璀璨圣诞树 · 扫码上传后端（Cloudflare Worker + KV）
+// 照片按「邀请码」隔离存储；用 KV 的 TTL 24 小时自动过期（免费、无需绑卡）。
 
-const MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 小时
-const MAX_SIZE = 8 * 1024 * 1024;       // 单张最大 8MB
+const MAX_SIZE = 8 * 1024 * 1024;  // 单张最大 8MB
+const TTL_SECONDS = 24 * 60 * 60;  // 24 小时
 
 function json(data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data), {
@@ -46,12 +46,12 @@ export default {
         return json({ error: "bad key" }, 400, CORS);
       }
       const obj = await env.PHOTOS.get(key);
-      if (!obj) return new Response("Not Found", { status: 404, headers: CORS });
+      if (obj === null) return new Response("Not Found", { status: 404, headers: CORS });
       const headers = { ...CORS, "Cache-Control": "public, max-age=3600" };
-      if (obj.httpMetadata && obj.httpMetadata.contentType) {
-        headers["Content-Type"] = obj.httpMetadata.contentType;
+      if (obj.metadata && obj.metadata.contentType) {
+        headers["Content-Type"] = obj.metadata.contentType;
       }
-      return new Response(obj.body, { headers });
+      return new Response(obj.value, { headers });
     }
 
     if (!validCode(code)) {
@@ -68,9 +68,10 @@ export default {
 
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const key = `photos/${code}/${id}.${extFor(file.type)}`;
-      await env.PHOTOS.put(key, file.stream(), {
-        httpMetadata: { contentType: file.type },
-        customMetadata: { code, uploadedAt: String(Date.now()) },
+      const buf = await file.arrayBuffer();
+      await env.PHOTOS.put(key, buf, {
+        metadata: { code, contentType: file.type, uploadedAt: String(Date.now()) },
+        expirationTtl: TTL_SECONDS,
       });
       return json({ ok: true, id: key }, 200, CORS);
     }
@@ -79,37 +80,16 @@ export default {
     if (request.method === "GET" && path === "/photos") {
       const prefix = `photos/${code}/`;
       const listed = await env.PHOTOS.list({ prefix, limit: 200 });
-      const now = Date.now();
       const origin = url.origin;
       const photos = [];
-      for (const obj of listed.objects) {
-        const at = parseInt((obj.customMetadata && obj.customMetadata.uploadedAt) || "0", 10);
-        if (at && now - at > MAX_AGE_MS) continue; // 逻辑过期
-        photos.push({ id: obj.key, url: `${origin}/photo/${obj.key}`, uploadedAt: at });
+      for (const k of listed.keys) {
+        const at = parseInt((k.metadata && k.metadata.uploadedAt) || "0", 10);
+        photos.push({ id: k.name, url: `${origin}/photo/${k.name}`, uploadedAt: at });
       }
       photos.sort((a, b) => (a.uploadedAt || 0) - (b.uploadedAt || 0));
       return json(photos, 200, CORS);
     }
 
     return json({ error: "not found" }, 404, CORS);
-  },
-
-  // 每天物理清理 24 小时前的照片
-  async scheduled(event, env) {
-    const now = Date.now();
-    let cursor;
-    let deleted = 0;
-    do {
-      const listed = await env.PHOTOS.list({ cursor, limit: 1000 });
-      for (const obj of listed.objects) {
-        const at = parseInt((obj.customMetadata && obj.customMetadata.uploadedAt) || "0", 10);
-        if (at && now - at > MAX_AGE_MS) {
-          await env.PHOTOS.delete(obj.key);
-          deleted++;
-        }
-      }
-      cursor = listed.truncated ? listed.cursor : undefined;
-    } while (cursor);
-    console.log(`清理完成，删除 ${deleted} 个过期对象`);
   },
 };

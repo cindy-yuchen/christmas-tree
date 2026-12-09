@@ -2,9 +2,6 @@ name = "christmas-tree-api"
 main = "src/index.js"
 compatibility_date = "2024-11-01"
 
-[[r2_buckets]]
+[[kv_namespaces]]
 binding = "PHOTOS"
-bucket_name = "christmas-tree-photos"
-
-[triggers]
-crons = ["0 0 * * *"]
+id = "80e46fc0df324c04afe40f3c768473c7"
