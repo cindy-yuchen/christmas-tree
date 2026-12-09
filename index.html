@@ -22,92 +22,10 @@
       @keyframes shimmer { 0%,100%{opacity:.55} 50%{opacity:1} }
       .shimmer { animation: shimmer 3s ease-in-out infinite; }
       @keyframes snowfall-gradient { 0%{background-position:0% 0%} 100%{background-position:0% 200%} }
-
-      /* ===== 扫码上传 UI ===== */
-      #share-btn {
-        position: fixed; left: 16px; bottom: 16px; z-index: 200;
-        padding: 10px 18px; border-radius: 999px;
-        border: 1px solid rgba(255,217,138,0.45);
-        background: rgba(15,20,40,0.88); color: #ffd98a;
-        font-size: 14px; font-weight: 600; cursor: pointer;
-        backdrop-filter: blur(8px); font-family: inherit;
-        letter-spacing: .05em;
-      }
-      #share-btn:hover { background: rgba(30,38,64,0.95); }
-      #share-panel {
-        position: fixed; left: 16px; bottom: 76px; z-index: 200;
-        padding: 18px; border-radius: 16px;
-        border: 1px solid rgba(255,217,138,0.35);
-        background: rgba(10,14,28,0.96); color: #ffd98a;
-        text-align: center; backdrop-filter: blur(10px);
-        max-width: 260px; box-shadow: 0 8px 30px rgba(0,0,0,.5);
-      }
-      #share-panel .qbox {
-        background: #fff; padding: 10px; border-radius: 10px;
-        display: inline-block; margin-bottom: 12px;
-      }
-      #share-panel img { display: block; }
-      #share-code { font-size: 20px; letter-spacing: .2em; font-weight: 700; color: #fff; }
-      #share-panel .hint { font-size: 12px; color: rgba(255,217,138,.7); margin-top: 6px; line-height: 1.6; }
-      #share-close {
-        margin-top: 12px; padding: 6px 18px; border-radius: 999px;
-        border: 1px solid rgba(255,217,138,.4); background: transparent;
-        color: #ffd98a; cursor: pointer; font-family: inherit; font-size: 13px;
-      }
-      #share-close:hover { background: rgba(255,217,138,.12); }
     </style>
   </head>
   <body>
     <div id="root"></div>
-
-    <button id="share-btn">📷 扫码传照片</button>
-    <div id="share-panel" hidden>
-      <div class="qbox"><div id="qrcode"></div></div>
-      <div>邀请码 <span id="share-code"></span></div>
-      <div class="hint">用手机扫码，上传你的照片<br>车机会自动显示（每几秒刷新一次）</div>
-      <button id="share-close">关闭</button>
-    </div>
-
-    <script src="./assets/qrcode.min.js"></script>
-    <script>
-      (function () {
-        // 👇 部署后端后，把这里改成你的 Cloudflare Worker 地址
-        var API_BASE = "https://christmas-tree-api.mimidoggy001.workers.dev";
-
-        // 生成 / 读取邀请码（同一设备保持一致，照片按码隔离）
-        var code = null;
-        try { code = localStorage.getItem("ct_share_code"); } catch (e) {}
-        if (!code) {
-          var chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-          code = "";
-          for (var i = 0; i < 8; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
-          try { localStorage.setItem("ct_share_code", code); } catch (e) {}
-        }
-
-        // 注入给主应用（主 JS 会按这个码轮询云端照片）
-        window.__CT_SHARE__ = { code: code, api: API_BASE };
-
-        // 渲染二维码（指向上传页，带上邀请码）
-        var uploadUrl = new URL("upload.html", location.href);
-        uploadUrl.searchParams.set("code", code);
-        try {
-          var qr = qrcode(0, "M");
-          qr.addData(uploadUrl.href);
-          qr.make();
-          document.getElementById("qrcode").innerHTML = qr.createImgTag(5, 6);
-        } catch (e) {}
-        document.getElementById("share-code").textContent = code;
-
-        // 按钮交互
-        document.getElementById("share-btn").addEventListener("click", function () {
-          var p = document.getElementById("share-panel");
-          p.hidden = !p.hidden;
-        });
-        document.getElementById("share-close").addEventListener("click", function () {
-          document.getElementById("share-panel").hidden = true;
-        });
-      })();
-    </script>
 
     <script type="module" crossorigin src="./assets/index-CZPyPNXc-v3.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-BeE7YxDE.css">
